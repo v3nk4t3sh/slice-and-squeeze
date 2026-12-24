@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slice &amp; Squeeze</title>
+<meta name="description" content="A fruit game you play by swinging your phone. Open it on a computer, scan the code, and slice.">
+<meta name="theme-color" content="#12398f">
+<meta property="og:title" content="Slice &amp; Squeeze">
+<meta property="og:description" content="Your phone is the knife. Open this on a computer, scan the code, and swing to slice.">
+<meta property="og:image" content="https://v3nk4t3sh.github.io/slice-and-squeeze/share.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script>
+  // Phones get a page of their own, unless someone chose to play right there with a finger
+  if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600 && location.hash !== '#here') location.replace('phone.html');
+</script>
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600..900&family=Yellowtail&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kaushan+Script&text=%26&display=swap">
+<script src="link.js"></script>
+<style>
+  @font-face { font-family: "Block stand-in"; src: local("Arial Black"), local("Arial-Black"); size-adjust: 84%; }      /* while the web font loads, or where it is blocked */
+  :root {
+    --cream: #fff1d0; --ink: #0d2458; --sky: #12398f; --yellow: #ffc526; --red: #e5322d; --green: #1c7a4c;
+    --u: min(1vh, .625vw);   /* every size follows the window, so text stays readable from a distance */
+    --script: Yellowtail, "Snell Roundhand", "Segoe Script", cursive;
+    --block: "League Spartan", "Block stand-in", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; overflow: hidden; background: var(--sky); color: var(--cream); font-family: var(--block); font-weight: 900; text-transform: uppercase; user-select: none; -webkit-user-select: none; }
+  #scoreBox span, h1, h2, #count { text-transform: none; font-weight: 400; }
+
+  #stage { position: fixed; inset: 0; overflow: hidden; background: var(--sky); touch-action: none; }      /* the picture fills the whole window */
+  #scene, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body[data-state=play], body[data-state=count] { cursor: none; }
+
+  /* Score, clock and order */
+  #hud { position: absolute; inset: calc(var(--u) * 3.6) calc(var(--u) * 4.4) auto; height: 0; pointer-events: none; transition: opacity .3s; }
+  body[data-state=ready] #hud, body[data-state=over] #hud { opacity: 0; }
+  .shadowed { text-shadow: calc(var(--u) * .28) calc(var(--u) * .34) 0 var(--ink); }
+  #scoreBox { position: absolute; left: 0; top: 0; line-height: 1; }
+  #scoreBox span { display: block; font: calc(var(--u) * 4.6)/1 var(--script); }
+  #score { font-size: calc(var(--u) * 9.4); font-weight: 900; }
+  #clock { position: absolute; left: 50%; top: calc(var(--u) * -.6); width: calc(var(--u) * 15); height: calc(var(--u) * 15); margin-left: calc(var(--u) * -7.5); }
+  #clock svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #clock .face { fill: var(--cream); stroke: var(--ink); stroke-width: 3; transition: fill .2s; }
+  #clock .left { fill: none; stroke: var(--red); stroke-width: 8; stroke-linecap: butt; }
+  #secs { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(var(--u) * 7); font-weight: 900; padding-top: .1em; color: var(--ink); transition: color .2s; }
+  #clock.low .face { fill: var(--red); } #clock.low .left { stroke: var(--yellow); } #clock.low #secs { color: var(--cream); }
+  #clock.beat { animation: beat .35s; }
+  #bonus { position: absolute; left: 100%; top: 28%; padding-left: .3em; white-space: nowrap; font-size: calc(var(--u) * 6); opacity: 0; }
+  #bonus.show { animation: rise 1.3s; }
+  #order { position: absolute; right: 0; top: 0; display: flex; align-items: flex-start; gap: calc(var(--u) * 1.6); }
+  #card { background: var(--cream); color: var(--ink); padding: calc(var(--u) * 1) calc(var(--u) * 1.6) calc(var(--u) * 1.5); transform: rotate(-1.5deg); box-shadow: calc(var(--u) * .4) calc(var(--u) * .5) 0 var(--ink); }
+  #card h2 { font: calc(var(--u) * 4)/1.1 var(--script); }
+  #wanted { list-style: none; display: flex; gap: calc(var(--u) * .7); margin-top: calc(var(--u) * .4); }
+  #wanted li { position: relative; width: calc(var(--u) * 7.6); height: calc(var(--u) * 7.6); }
+  #wanted img { width: 100%; height: 100%; display: block; transition: opacity .2s; }
+  #wanted li.done img { opacity: .28; }
+  #wanted li.done::after {
+    content: ""; position: absolute; left: 34%; top: 12%; width: 32%; height: 60%; transform: rotate(42deg);
+    border: solid var(--green); border-width: 0 calc(var(--u) * 1) calc(var(--u) * 1) 0;
+  }
+  #glass { width: calc(var(--u) * 10); height: calc(var(--u) * 15); overflow: visible; }
+  #glass .juice { transform-box: fill-box; transform-origin: bottom; animation: pour .3s ease-out; }
+  #order.served #glass { animation: serve .6s ease-in forwards; } #order.served #card { animation: lift .5s ease-in forwards; }
+  #order.fresh #glass, #order.fresh #card { animation: arrive .35s ease-out; }
+
+  /* Start, paused and time's up */
+  .panel { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; cursor: pointer; }
+  body[data-state=ready] #start, body[data-state=paused] #paused, body[data-state=over] #over { display: flex; }
+  #paused, #over { background: rgba(13, 36, 88, .62); }
+  .title { font: calc(var(--u) * 27)/.78 var(--script); transform: rotate(-4deg); text-shadow:
+    calc(var(--u) * .3) calc(var(--u) * .3) 0 var(--red), calc(var(--u) * .6) calc(var(--u) * .6) 0 var(--red), calc(var(--u) * .9) calc(var(--u) * .9) 0 var(--red),
+    calc(var(--u) * 1.2) calc(var(--u) * 1.3) 0 var(--ink), calc(var(--u) * 1.5) calc(var(--u) * 1.7) 0 var(--ink); }
+  .title i { font-style: normal; color: var(--yellow); }
+  .panel h1:not(.title) { font: calc(var(--u) * 18)/1 var(--script); text-shadow: calc(var(--u) * .6) calc(var(--u) * .7) 0 var(--ink); }
+  .how { list-style: none; display: flex; margin: calc(var(--u) * 9) 0 calc(var(--u) * 3.4); padding: calc(var(--u) * 1.1) 0; color: var(--ink); background: var(--cream); box-shadow: calc(var(--u) * .5) calc(var(--u) * .6) 0 var(--ink); }
+  .how li { display: flex; align-items: center; gap: calc(var(--u) * 1.2); padding: 0 calc(var(--u) * 2.6) 0 calc(var(--u) * 1.8); font-size: calc(var(--u) * 3.2); line-height: 1.12; text-align: left; letter-spacing: .02em; }
+  .how li + li { border-left: calc(var(--u) * .3) solid var(--ink); }
+  .how img { width: calc(var(--u) * 11); height: calc(var(--u) * 11); margin: calc(var(--u) * -.8) 0; }
+  .go { font: 900 calc(var(--u) * 5)/1 var(--block); text-transform: inherit; letter-spacing: .03em; color: var(--cream); background: var(--red); border: calc(var(--u) * .5) solid var(--cream); border-radius: calc(var(--u) * 6); padding: calc(var(--u) * 1.7) calc(var(--u) * 5) calc(var(--u) * 1.5); box-shadow: calc(var(--u) * .5) calc(var(--u) * .7) 0 var(--ink); cursor: pointer; }
+  .go:hover { background: #f4483f; } .go:focus-visible { outline: calc(var(--u) * .6) solid var(--cream); outline-offset: calc(var(--u) * .5); }
+  .say { font-size: calc(var(--u) * 3.3); letter-spacing: .02em; line-height: 1.3; }
+  #final { font-size: calc(var(--u) * 24); line-height: 1; margin: calc(var(--u) * 4) 0 0; }
+  #over .say { margin: 0 0 calc(var(--u) * 4); } #paused .say { margin: calc(var(--u) * 1) 0 calc(var(--u) * 4); }
+  #start > div { display: none; flex-direction: column; align-items: center; }
+  body[data-view=join] #join, body[data-view=rules] #rules { display: flex; }
+  body[data-view=join] #start { cursor: default; } .title { font-size: calc(var(--u) * 24.5); } body[data-view=join] .title { font-size: calc(var(--u) * 21.5); }
+  .title i { font: 1.02em/.5 "Kaushan Script", var(--script); }
+  .ticket { display: flex; align-items: center; color: var(--ink); background: var(--cream); box-shadow: calc(var(--u) * .5) calc(var(--u) * .6) 0 var(--ink); text-align: left; }
+  .qr { flex: none; display: block; }
+  #join .ticket { gap: calc(var(--u) * 3.2); margin: calc(var(--u) * 7) 0 calc(var(--u) * 3); padding: calc(var(--u) * 2.4) calc(var(--u) * 4.4) calc(var(--u) * 2.4) calc(var(--u) * 2.4); }
+  #join .qr { width: calc(var(--u) * 27); height: calc(var(--u) * 27); }
+  #join h2 { font: calc(var(--u) * 8.4)/1 var(--script); }
+  #join p { font-size: calc(var(--u) * 3.2); line-height: 1.25; margin-top: calc(var(--u) * 2.2); }
+  #join .type { margin-top: calc(var(--u) * 2.4); padding-top: calc(var(--u) * 2); border-top: calc(var(--u) * .3) solid var(--ink); font-size: calc(var(--u) * 2.5); font-weight: 700; text-transform: none; }
+  .type b { font-weight: 900; } #codeText { font-size: 1.5em; letter-spacing: .12em; vertical-align: -.06em; }
+  #join .type { max-width: calc(var(--u) * 65); } #address { white-space: nowrap; }
+  .stuck #join .type:not(.help), body:not(.stuck) #join .help { display: none; }
+  #without, body[data-code=off] #join :is(.qr, .scan) { display: none; } body[data-code=off] #without { display: block; } body[data-code=wait] .type { visibility: hidden; }
+  #turn { position: absolute; inset: 0; z-index: 3; display: none; align-items: center; justify-content: center; padding: 8vw; text-align: center; font: 15vw/1.1 var(--script); text-transform: none; background: var(--sky); }
+  @media (orientation: portrait) { .here #turn { display: flex; } }
+  .quiet { background: var(--ink); font-size: calc(var(--u) * 3.6); } .quiet:hover { background: #1a3a80; }
+  .waiting #startButton { background: var(--ink); cursor: default; }
+  #startNote { margin-top: calc(var(--u) * 1.8); padding: .5em 1.1em .4em; font-size: calc(var(--u) * 2.5); line-height: 1; background: var(--ink); border-radius: 2em; }
+  #startNote:empty { visibility: hidden; }
+  #extra { position: absolute; left: calc(var(--u) * 4.2); bottom: calc(var(--u) * 3.4); display: none; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * 1.5) calc(var(--u) * 2.4) calc(var(--u) * 1.5) calc(var(--u) * 1.5); font-size: calc(var(--u) * 2.5); line-height: 1.25; white-space: pre-line; }
+  #extra .qr { width: calc(var(--u) * 14); height: calc(var(--u) * 14); }
+  body[data-code=on]:is([data-state=ready][data-view=rules]:not(.waiting), [data-state=paused]) #extra { display: flex; }
+  #wake { position: absolute; left: 50%; bottom: calc(var(--u) * 3.4); transform: translateX(-50%); display: none; }
+  .unheard:is([data-state=play], [data-state=count]) #wake { display: block; cursor: pointer; }
+  #tools { position: absolute; right: calc(var(--u) * 4.2); bottom: calc(var(--u) * 3.4); display: flex; gap: calc(var(--u) * 1.4); z-index: 2; }
+  #tools button, #wake { font: 900 calc(var(--u) * 2.8)/1 var(--block); text-transform: inherit; letter-spacing: .03em; color: var(--cream); background: var(--ink); border: calc(var(--u) * .3) solid var(--cream); border-radius: calc(var(--u) * 3); padding: calc(var(--u) * 1) calc(var(--u) * 1.9) calc(var(--u) * .9); cursor: pointer; }
+  #tools button:hover, #wake:hover { background: #1a3a80; }
+  body[data-state=play] #tools, body[data-state=count] #tools { display: none; }
+  #count { position: absolute; inset: 0; opacity: 0; display: grid; place-items: center; font: calc(var(--u) * 40)/1 var(--script); pointer-events: none; text-shadow: calc(var(--u) * 1) calc(var(--u) * 1.2) 0 var(--ink); }
+  #count.pop { animation: pop .7s; }
+  #aim { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * 17); margin: 0 auto; width: max-content; display: none; padding: calc(var(--u) * 1.7) calc(var(--u) * 3.4) calc(var(--u) * 1.4); font-size: calc(var(--u) * 4.6); line-height: 1; letter-spacing: .03em; color: var(--ink); background: var(--cream); box-shadow: calc(var(--u) * .5) calc(var(--u) * .6) 0 var(--ink); pointer-events: none; }
+  body[data-state=count].swinging #aim { display: block; }
+  .hand { position: absolute; left: 0; top: 0; width: calc(var(--u) * 9); overflow: visible; pointer-events: none; transform-origin: 0 0; will-change: transform; }
+
+  @keyframes beat { 40% { transform: scale(1.12); } }
+  @keyframes rise { 0% { opacity: 0; transform: translateY(40%); } 15%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-30%); } }
+  @keyframes pour { from { transform: scaleY(0); } }
+  @keyframes serve { 30% { transform: translateY(-8%) scale(1.06); } 100% { transform: translateX(260%); } }
+  @keyframes lift { 100% { transform: translateY(-190%) rotate(-6deg); } }
+  @keyframes arrive { from { transform: translateY(-160%); } }
+  @keyframes pop { 0% { opacity: 0; transform: scale(1.5); } 25%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(.8); } }
+  @media (prefers-reduced-motion: reduce) { #clock.beat { animation: none; } }
+</style>
+</head>
+<body data-state="ready">
+<div id="stage">
+  <div id="scene"><canvas id="back"></canvas><canvas id="play"></canvas><canvas id="front"></canvas></div>
+  <div id="hands"></div>
+  <template id="handShape"><svg class="hand" viewBox="0 0 110 300">
+    <path d="M55 6C78 38 92 92 90 172H40V60C40 36 46 20 55 6Z" fill="var(--blade)" stroke="#0d2458" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M52 36C48 48 48 54 48 66V166H62V60C62 50 58 42 52 36Z" fill="#0d2458" fill-opacity=".16"/>
+    <path d="M34 172H96V190H34Z" fill="#ffc526" stroke="#0d2458" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M42 190H88L92 278Q92 294 76 294H54Q38 294 38 278Z" fill="#e5322d" stroke="#0d2458" stroke-width="9" stroke-linejoin="round"/>
+    <circle cx="65" cy="214" r="6" fill="#fff1d0"/><circle cx="65" cy="242" r="6" fill="#fff1d0"/><circle cx="65" cy="270" r="6" fill="#fff1d0"/>
+  </svg></template>
+
+  <div id="hud">
+    <div id="scoreBox"><span class="shadowed">Score</span><b id="score" class="shadowed">0</b></div>
+    <div id="clock">
+      <svg viewBox="0 0 100 100"><circle class="face" cx="50" cy="50" r="46"/><circle class="left" id="ring" cx="50" cy="50" r="38" transform="rotate(-90 50 50)"/></svg>
+      <b id="secs">45</b><span id="bonus" class="shadowed"></span>
+    </div>
+    <div id="order">
+      <div id="card"><h2>Order <span id="orderNo">1</span></h2><ul id="wanted"></ul></div>
+      <svg id="glass" viewBox="0 0 100 150">
+        <defs><clipPath id="inside"><path d="M12 22H88L78 140Q78 144 74 144H26Q22 144 22 140Z"/></clipPath></defs>
+        <path d="M58 128L80 -4" stroke="#fff1d0" stroke-width="11" stroke-linecap="round"/><path d="M58 128L80 -4" stroke="#e5322d" stroke-width="11" stroke-dasharray="9 11"/>
+        <path d="M12 22H88L78 140Q78 144 74 144H26Q22 144 22 140Z" fill="#0d2458" fill-opacity=".55"/>
+        <g id="juices" clip-path="url(#inside)"></g>
+        <path d="M12 22H88L78 140Q78 144 74 144H26Q22 144 22 140Z" fill="none" stroke="#fff1d0" stroke-width="7" stroke-linejoin="round"/>
+      </svg>
+    </div>
+  </div>
+  <div id="count"></div>
+  <p id="aim">Point your phone at the screen</p>
+
+  <section class="panel" id="start">
+    <h1 class="title">Slice <i>&amp;</i><br>Squeeze</h1>
+    <div id="join">
+      <div class="ticket">
+        <svg class="qr"></svg>
+        <div class="scan">
+          <h2>Scan with your phone</h2>
+          <p>Your phone becomes the knife.<br>Swing it to slice the fruit.</p>
+          <p class="type">No camera? Open <b id="address"></b><br>on your phone and type <b id="codeText"></b>. Use the same Wi-Fi.</p>
+          <p class="type help">A phone found this game, but can't reach this computer. <span id="help"></span></p>
+        </div>
+        <div id="without">
+          <h2>Phones can't connect</h2>
+          <p>Check the internet connection,<br>or play with the mouse.</p>
+        </div>
+      </div>
+      <button class="go quiet" id="byMouse">Play with the mouse</button>
+    </div>
+    <div id="rules">
+      <ul class="how">
+        <li><img id="howSlice" alt=""><span id="howText"></span></li>
+        <li><img id="howOrder" alt=""><span>Fill the order<br>to win time</span></li>
+        <li><img id="howUrchin" alt=""><span>Don't touch<br>the urchins</span></li>
+      </ul>
+      <button class="go" id="startButton"></button>
+      <p id="startNote"></p>
+    </div>
+  </section>
+  <section class="panel" id="paused">
+    <h1>Paused</h1>
+    <p class="say" id="why"></p>
+    <button class="go">Carry on</button>
+  </section>
+  <section class="panel" id="over">
+    <h1>Time's up!</h1>
+    <b id="final" class="shadowed">0</b>
+    <p class="say" id="summary"></p>
+    <button class="go">Play again</button>
+  </section>
+
+  <div class="ticket" id="extra"><svg class="qr"></svg><span id="extraText"></span></div>
+  <button id="wake">Click for sound and full screen</button>
+  <p id="turn">Turn your phone sideways</p>
+  <div id="tools"><button id="sound"></button><button id="full">Full screen</button></div>
+</div>
+
+<script>
+'use strict';
+const TAU = Math.PI * 2, H = 1000;              // the picture is always 1000 units high; W follows the window
+const CREAM = '#fff1d0', INK = '#0d2458';
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+let seconds = () => performance.now() / 1000;    // real time
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+// ====================================================================
+// Artwork. Everything is drawn in code, in units where a fruit's radius is 100.
+// ====================================================================
+const KINDS = {                                 // r: size in the game, note: the sound it makes when sliced
+  orange:     { r: 68, juice: '#ff8a1c', note: 523.25 },
+  lemon:      { r: 60, juice: '#ffd83a', note: 587.33 },
+  watermelon: { r: 98, juice: '#ff4a55', note: 392.00 },
+  kiwi:       { r: 58, juice: '#93cf3c', note: 659.25 },
+  strawberry: { r: 62, juice: '#e5263a', note: 783.99 },
+  dragon:     { r: 74, juice: '#ff5aa5', note: 440.00 },
+};
+const URCHIN = { r: 58 };
+const FRUITS = Object.keys(KINDS);
+
+const oval = (rx, ry) => { const p = new Path2D(); p.ellipse(0, 0, rx, ry, 0, 0, TAU); return p; };
+const LEAF = new Path2D('M2 -90C10 -126 50 -148 98 -132C86 -94 42 -76 2 -90Z');
+const CALYX = new Path2D('M0 -58L-18 -40L-26 -64L-60 -54L-42 -78L-70 -96L-32 -94L-16 -118L0 -98L16 -118L32 -94L70 -96L42 -78L60 -54L26 -64L18 -40Z');
+const SEED = new Path2D('M0 -8C6 -2 6 6 0 8C-6 6 -6 -2 0 -8Z');
+const BODY = {
+  orange: oval(100, 100),
+  lemon: new Path2D('M-130 0C-119 -8 -112 -20 -102 -36C-78 -76 -40 -88 0 -88C40 -88 78 -76 102 -36C112 -20 119 -8 130 0C119 8 112 20 102 36C78 76 40 88 0 88C-40 88 -78 76 -102 36C-112 20 -119 8 -130 0Z'),
+  watermelon: oval(100, 100),
+  kiwi: oval(106, 90),
+  strawberry: new Path2D('M0 114C-30 106 -100 42 -100 -18C-100 -64 -62 -84 -34 -80C-18 -78 -8 -72 0 -68C8 -72 18 -78 34 -80C62 -84 100 -64 100 -18C100 42 30 106 0 114Z'),
+  dragon: oval(84, 98),
+  urchin: (() => {
+    const p = new Path2D(), n = 24;
+    for (let i = 0; i < n; i++) {
+      const a = i * TAU / n, tip = i % 2 ? 106 : 134, w = TAU / n * .5;
+      p[i ? 'lineTo' : 'moveTo'](Math.cos(a - w) * 68, Math.sin(a - w) * 68);
+      p.lineTo(Math.cos(a) * tip, Math.sin(a) * tip);
+    }
+    p.closePath(); return p;
+  })(),
+};
+// Dragon fruit scales: x, y, angle, length, half-width. The first eight stick out past the body.
+const SCALES = [[0, -84, 0, 52, 22], [44, -68, .5, 52, 20], [-44, -68, -.5, 52, 20], [74, -26, .95, 50, 19], [-74, -26, -.95, 50, 19],
+  [76, 26, 1.25, 44, 17], [-76, 26, -1.25, 44, 17], [0, -20, .06, 62, 25], [46, 8, .4, 56, 22], [-46, 8, -.4, 56, 22], [2, 52, .02, 56, 23], [48, 66, .5, 44, 18], [-46, 68, -.5, 44, 18]];
+const scale = ([x, y, a, len, w]) => {
+  const p = new Path2D(), m = new DOMMatrix().translate(x, y).rotate(a * 360 / TAU);
+  p.addPath(new Path2D(`M${-w} 12C${-w} ${-len * .5} ${-w * .3} ${-len * .8} 0 ${-len}C${w * .3} ${-len * .8} ${w} ${-len * .5} ${w} 12Z`), m);
+  return p;
+};
+
+const disc = (c, x, y, r, fill) => { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = fill; c.fill(); };
+const paint = (c, path, fill) => { c.fillStyle = fill; c.fill(path); };
+const inBody = (c, path, draw) => { c.save(); c.clip(path); draw(); c.restore(); };
+const around = (n, draw) => { for (let i = 0; i < n; i++) draw(i, i * TAU / n); };
+const at = (c, x, y, turn, size, draw) => { c.save(); c.translate(x, y); c.rotate(turn); c.scale(size, size); draw(); c.restore(); };
+
+// Flat print shading: a darker crescent on the lower right, a lighter patch on the upper left
+function shade(c, body, dark, light) {
+  inBody(c, body, () => {
+    c.beginPath(); c.rect(-200, -200, 400, 400); c.arc(-20, -22, 104, 0, TAU, true); c.fillStyle = dark; c.fill('evenodd');
+    c.beginPath(); c.ellipse(-42, -46, 27, 15, -.75, 0, TAU); c.fillStyle = light; c.fill();
+  });
+}
+function segments(c, n, rx, ry, flesh, light) {    // citrus slices
+  c.save(); c.scale(rx / 100, ry / 100); c.lineJoin = 'round';
+  around(n, (i, a) => {
+    const w = Math.PI / n - .085;
+    c.save(); c.rotate(a);
+    c.beginPath(); c.moveTo(16, 0); c.arc(0, 0, 88, -w, w); c.closePath();
+    c.lineWidth = 8; c.strokeStyle = c.fillStyle = flesh; c.stroke(); c.fill();
+    c.beginPath(); c.moveTo(30, 0); c.quadraticCurveTo(62, -w * 46, 78, 0); c.quadraticCurveTo(62, w * 46, 30, 0); c.fillStyle = light; c.fill();
+    c.restore();
+  });
+  c.restore();
+}
+
+const OUTSIDE = {
+  orange(c) {
+    paint(c, LEAF, '#2f9b48'); c.beginPath(); c.moveTo(8, -93); c.quadraticCurveTo(46, -108, 82, -124); c.strokeStyle = '#17653a'; c.lineWidth = 5; c.stroke();
+    paint(c, BODY.orange, '#ff8a1c');
+    inBody(c, BODY.orange, () => { for (let i = 1; i < 46; i++) { const r = 96 * Math.sqrt(i / 46), a = i * 2.4; disc(c, Math.cos(a) * r, Math.sin(a) * r, 2.6, '#e86a08'); } });
+    shade(c, BODY.orange, 'rgba(196,62,0,.55)', '#ffbd6b');
+    at(c, 0, -80, 0, 1, () => { c.beginPath(); around(5, (i, a) => { c.lineTo(Math.cos(a) * 13, Math.sin(a) * 9); c.lineTo(Math.cos(a + .63) * 5, Math.sin(a + .63) * 4); }); c.closePath(); c.fillStyle = '#17653a'; c.fill(); });
+  },
+  lemon(c) {
+    paint(c, BODY.lemon, '#ffd52e');
+    inBody(c, BODY.lemon, () => { for (let i = 1; i < 40; i++) { const r = Math.sqrt(i / 40), a = i * 2.4; disc(c, Math.cos(a) * r * 104, Math.sin(a) * r * 82, 2.4, '#edb512'); } });
+    shade(c, BODY.lemon, 'rgba(222,140,0,.55)', '#fff2a6');
+  },
+  watermelon(c) {
+    paint(c, BODY.watermelon, '#3cab52');
+    inBody(c, BODY.watermelon, () => {
+      c.strokeStyle = '#146338'; c.lineWidth = 13; c.lineJoin = 'round';
+      for (let k = -3; k <= 3; k++) {
+        c.beginPath();
+        for (let t = 0; t <= 1.001; t += 1 / 18) c.lineTo(k * 34 * Math.sin(Math.PI * t) + (Math.round(t * 18) % 2 ? 5 : -5), -104 + 208 * t);
+        c.stroke();
+      }
+    });
+    shade(c, BODY.watermelon, 'rgba(4,52,36,.5)', 'rgba(214,247,190,.75)');
+  },
+  kiwi(c) {
+    paint(c, BODY.kiwi, '#95622f');
+    inBody(c, BODY.kiwi, () => {
+      c.strokeStyle = '#b98247'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath();
+      for (let i = 1; i < 70; i++) { const r = Math.sqrt(i / 70), a = i * 2.4, x = Math.cos(a) * r * 100, y = Math.sin(a) * r * 84; c.moveTo(x, y); c.lineTo(x + 5, y + 9); }
+      c.stroke();
+    });
+    shade(c, BODY.kiwi, 'rgba(62,30,8,.5)', '#d3a064');
+  },
+  strawberry(c) {
+    paint(c, BODY.strawberry, '#e8273b');
+    shade(c, BODY.strawberry, 'rgba(120,0,30,.42)', '#ff8b8f');
+    inBody(c, BODY.strawberry, () => {
+      for (let row = 0; row < 6; row++) for (let k = -3; k <= 3; k++) at(c, (k + (row % 2) / 2) * 34, -44 + row * 27, k * -.08, .72, () => paint(c, SEED, '#ffd873'));
+    });
+    paint(c, CALYX, '#2f9b48');
+  },
+  dragon(c) {
+    const draw = s => {
+      const g = c.createLinearGradient(s[0], s[1], s[0] + Math.sin(s[2]) * s[3], s[1] - Math.cos(s[2]) * s[3]);
+      g.addColorStop(0, '#ff3f8e'); g.addColorStop(.5, '#ff3f8e'); g.addColorStop(.52, '#a7d64b'); g.addColorStop(1, '#4fae46');
+      c.fillStyle = g; const p = scale(s); c.fill(p); c.strokeStyle = '#c71f69'; c.lineWidth = 5; c.stroke(p);
+    };
+    SCALES.slice(0, 7).forEach(draw);
+    paint(c, BODY.dragon, '#ff3f8e'); shade(c, BODY.dragon, 'rgba(150,0,86,.42)', '#ff9cc6');
+    SCALES.slice(7).forEach(draw);
+  },
+  urchin(c) {
+    paint(c, BODY.urchin, '#1c1036');
+    at(c, 0, 0, TAU / 48, .8, () => paint(c, BODY.urchin, '#43277a'));
+    disc(c, 0, 0, 64, '#2a1753');
+    c.strokeStyle = CREAM; c.lineCap = 'round'; c.lineWidth = 9;                 // cross face
+    c.beginPath(); c.moveTo(-42, -30); c.lineTo(-10, -14); c.moveTo(42, -30); c.lineTo(10, -14); c.stroke();
+    disc(c, -23, -2, 14, CREAM); disc(c, 23, -2, 14, CREAM); disc(c, -19, 1, 6.5, '#1c1036'); disc(c, 19, 1, 6.5, '#1c1036');
+    c.lineWidth = 7; c.beginPath(); c.arc(0, 40, 14, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+  },
+};
+
+const INSIDE = {
+  orange(c) { paint(c, LEAF, '#2f9b48'); paint(c, BODY.orange, '#ff8a1c'); disc(c, 0, 0, 88, '#fff0cf'); segments(c, 10, 88, 88, '#ffa22e', '#ffc569'); },
+  lemon(c) { paint(c, BODY.lemon, '#ffd52e'); paint(c, oval(100, 78), '#fff8dc'); segments(c, 10, 96, 75, '#ffe14d', '#fff0a0'); },
+  watermelon(c) {
+    paint(c, BODY.watermelon, '#2f9b48'); disc(c, 0, 0, 90, '#e4f5bd'); disc(c, 0, 0, 81, '#ff4a55'); disc(c, 0, 0, 34, '#ff6a6d');
+    around(11, (i, a) => at(c, Math.cos(a) * 57, Math.sin(a) * 57, a + TAU / 4, .95, () => paint(c, SEED, '#2a1230')));
+    around(5, (i, a) => at(c, Math.cos(a + .4) * 28, Math.sin(a + .4) * 28, a + .4 + TAU / 4, .8, () => paint(c, SEED, '#2a1230')));
+  },
+  kiwi(c) {
+    paint(c, BODY.kiwi, '#95622f'); paint(c, oval(97, 81), '#83c231'); paint(c, oval(66, 54), '#a8dc55');
+    c.strokeStyle = '#c7ec86'; c.lineWidth = 3.5; c.beginPath(); around(26, (i, a) => { c.moveTo(Math.cos(a) * 26, Math.sin(a) * 21); c.lineTo(Math.cos(a) * 84, Math.sin(a) * 70); }); c.stroke();
+    paint(c, oval(25, 20), '#f6f7d6');
+    around(20, (i, a) => at(c, Math.cos(a + .1) * (i % 2 ? 44 : 53), Math.sin(a + .1) * (i % 2 ? 36 : 43), a + .1 + TAU / 4, .72, () => paint(c, SEED, '#1d1b10')));
+  },
+  strawberry(c) {
+    paint(c, BODY.strawberry, '#e8273b');
+    at(c, 0, 3, 0, .86, () => paint(c, BODY.strawberry, '#ff8a8e')); at(c, 0, 4, 0, .58, () => paint(c, BODY.strawberry, '#ffd9d1')); at(c, 0, 0, 0, .24, () => paint(c, BODY.strawberry, '#ff9ea0'));
+    c.strokeStyle = '#ffd9d1'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath();
+    around(18, (i, a) => { c.moveTo(Math.cos(a) * 58, Math.sin(a) * 56 + 4); c.lineTo(Math.cos(a) * 74, Math.sin(a) * 72 + 4); }); c.stroke();
+    paint(c, CALYX, '#2f9b48');
+  },
+  dragon(c) {
+    SCALES.slice(0, 7).forEach(s => paint(c, scale(s), '#7cc548'));
+    paint(c, BODY.dragon, '#ff3f8e'); paint(c, oval(72, 86), '#fffaf5');
+    for (let i = 1; i < 64; i++) { const r = Math.sqrt(i / 64), a = i * 2.4 + Math.sin(i * 7) * .3; disc(c, Math.cos(a) * r * 63, Math.sin(a) * r * 77, 3.3, '#221622'); }
+  },
+};
+
+// Bold cream outline around everything, like a sticker
+function outline(c, kind, width, color) {
+  c.lineJoin = 'round'; c.lineWidth = width * 2; c.strokeStyle = c.fillStyle = color;
+  const parts = [BODY[kind]];
+  if (kind === 'orange') parts.push(LEAF);
+  if (kind === 'strawberry') parts.push(CALYX);
+  if (kind === 'dragon') parts.push(...SCALES.slice(0, 7).map(scale));
+  for (const p of parts) { c.stroke(p); c.fill(p); }
+}
+
+let px = 1;                                     // canvas pixels per unit
+const sprites = new Map();
+function sprite(kind, look, r) {                // look: outside, inside or shadow
+  const key = `${kind} ${look} ${r}`;
+  let s = sprites.get(key);
+  if (!s) {
+    s = document.createElement('canvas');
+    s.half = r * 1.62; s.width = s.height = Math.ceil(s.half * 2 * px);
+    const c = s.getContext('2d');
+    c.translate(s.width / 2, s.height / 2); c.scale(r / 100 * px, r / 100 * px);
+    const line = 640 / r;                       // the same outline thickness on small and large fruit
+    if (look === 'shadow') outline(c, kind, line, INK);
+    else { outline(c, kind, line, CREAM); (look === 'inside' ? INSIDE : OUTSIDE)[kind](c); }
+    sprites.set(key, s);
+  }
+  return s;
+}
+function icon(draw) {                           // small pictures for the order card and start screen
+  const c = document.createElement('canvas'); c.width = c.height = 220;
+  const g = c.getContext('2d'); g.translate(110, 110); draw(g); return c.toDataURL();
+}
+const fruitIcon = {};
+for (const kind of [...FRUITS, 'urchin']) fruitIcon[kind] = icon(g => { g.scale(.72, .72); g.translate(0, kind === 'orange' ? 14 : 4); outline(g, kind, 11, kind === 'urchin' ? CREAM : INK); OUTSIDE[kind](g); });
+
+// ---------------- Sky and orchard ----------------
+function paintSky(c, W) {
+  const x = W / 2, y = 905;
+  c.fillStyle = '#12398f'; c.fillRect(0, 0, W, H);
+  [[1040, '#1645a0'], [790, '#1b54b6'], [570, '#2264ca'], [385, '#2f78de']].forEach(([r, col]) => disc(c, x, y, r, col));
+  c.fillStyle = 'rgba(255,241,208,.075)';
+  around(18, (i, a) => { c.beginPath(); c.moveTo(x, y); c.arc(x, y, 2200, a + .1, a + .1 + TAU / 36); c.fill(); });
+  disc(c, x, y, 214, CREAM); disc(c, x, y, 203, '#ffc526'); disc(c, x, y, 160, '#ffd65c');
+  c.fillStyle = 'rgba(13,36,88,.16)';           // printed dots, denser towards the top
+  for (let gy = 0, row = 0; gy < 620; gy += 13, row++) {
+    const r = 3.1 * (1 - gy / 620); if (r < .4) break;
+    c.beginPath(); for (let gx = (row % 2) * 7.5; gx < W + 15; gx += 15) { c.moveTo(gx + r, gy); c.arc(gx, gy, r, 0, TAU); } c.fill();
+  }
+}
+function paintOrchard(c, W) {
+  const hill = (y0, y1, y2, y3, col) => { c.beginPath(); c.moveTo(0, H); c.lineTo(0, y0); c.bezierCurveTo(W * .2, y1, W * .34, y2, W * .5, y2); c.bezierCurveTo(W * .66, y2, W * .8, y3, W, y0 - 6); c.lineTo(W, H); c.closePath(); c.fillStyle = col; c.fill(); };
+  const tree = (x, y, s) => { c.fillStyle = '#5a3417'; c.fillRect(x - 3 * s, y - 4 * s, 6 * s, 16 * s); disc(c, x, y - 14 * s, 17 * s, '#0b4a30'); disc(c, x - 3 * s, y - 17 * s, 12 * s, '#14623c'); [[-7, -10], [6, -18], [4, -6], [-4, -22]].forEach(([dx, dy]) => disc(c, x + dx * s, y + dy * s, 2.7 * s, '#ff9a2e')); };
+  hill(872, 800, 862, 818, '#fff1d0'); hill(878, 806, 868, 824, '#2a9a5b');
+  for (let row = 0; row < 3; row++) { const s = 1 + row * .42, gap = 74 * s; for (let x = gap * (row % 2 ? .5 : .1); x < W; x += gap) tree(x, 892 + row * 30 + Math.sin(x / W * TAU) * 9, s); }
+  hill(958, 920, 952, 928, '#fff1d0'); hill(964, 926, 958, 934, '#125c3a');
+  for (const side of [-1, 1]) {                 // branches with fruit in the bottom corners
+    c.save(); c.translate(side < 0 ? 0 : W, H); c.scale(-side, 1);
+    const leaf = (x, y, a, s, col) => at(c, x, y, a, s, () => { const p = new Path2D('M0 0C18 -34 66 -40 104 -10C66 18 22 22 0 0Z'); c.lineWidth = 12 / s; c.lineJoin = 'round'; c.strokeStyle = CREAM; c.stroke(p); paint(c, p, col); c.beginPath(); c.moveTo(10, -3); c.quadraticCurveTo(50, -14, 88, -9); c.strokeStyle = '#0b4a30'; c.lineWidth = 4; c.stroke(); });
+    leaf(40, -96, -1.15, 1.25, '#2f9b48'); leaf(120, -40, -.35, 1.2, '#1c7a4c'); leaf(70, -70, -.75, 1.35, '#3cab52');
+    for (const [x, y, r] of [[34, -34, 62], [128, -14, 50]]) at(c, x, y, side * -.3, r / 100, () => { outline(c, 'orange', 640 / r, CREAM); OUTSIDE.orange(c); });
+    c.restore();
+  }
+}
+
+// ====================================================================
+// Sound. Generated on the spot. Browsers only allow it after a click or key press.
+// ====================================================================
+const Sound = {
+  on: kept.get('sound') !== 'off', ctx: null, lastSwish: 0,
+  wake() {
+    if (!this.ctx) {
+      this.ctx = new AudioContext();
+      const limit = this.ctx.createDynamicsCompressor(); limit.connect(this.ctx.destination);
+      this.out = this.ctx.createGain(); this.out.gain.value = this.on ? .75 : 0; this.out.connect(limit);
+      this.hiss = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+      const d = this.hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    this.ctx.resume();
+  },
+  turn(on) { this.on = on; kept.set('sound', on ? 'on' : 'off'); if (this.ctx) this.out.gain.value = on ? .75 : 0; },
+  shape(gain, dur, wait) {                      // a quick start and a natural fade
+    const g = this.ctx.createGain(), t = this.ctx.currentTime + wait;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    g.connect(this.out); return [g, t];
+  },
+  tone(freq, dur, gain, { type = 'sine', to = freq, wait = 0 } = {}) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const [g, t] = this.shape(gain, dur, wait), o = this.ctx.createOscillator();
+    o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    o.connect(g); o.start(t); o.stop(t + dur + .02);
+  },
+  rush(from, to, dur, gain, { filter = 'bandpass', wait = 0 } = {}) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const [g, t] = this.shape(gain, dur, wait), n = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter();
+    n.buffer = this.hiss; f.type = filter; f.Q.value = .8; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    n.connect(f); f.connect(g); n.start(t, Math.random() * .5); n.stop(t + dur + .02);
+  },
+  swish(speed) {
+    if (seconds() - this.lastSwish < .17) return; this.lastSwish = seconds();
+    this.rush(700, 2600, .15, Math.min(1.5, speed / 3500));
+  },
+  slice(note, wanted) {
+    this.rush(2400, 500, .13, .75, { filter: 'lowpass' }); this.tone(190, .14, .55, { to: 70 });
+    this.tone(note, .42, wanted ? .34 : .16, { type: 'triangle' }); if (wanted) this.tone(note * 2, .34, .12, { wait: .05 });
+  },
+  pour() { this.tone(320, .16, .2, { to: 760 }); this.tone(430, .14, .15, { to: 980, wait: .07 }); },
+  combo(n) { for (let i = 0; i < Math.min(n, 7); i++) this.tone(523.25 * 2 ** ([0, 2, 4, 7, 9, 12, 14][i] / 12), .26, .26, { type: 'triangle', wait: i * .055 }); },
+  served() { [1046.5, 1318.5, 1568].forEach((f, i) => { this.tone(f, .9, .2, { wait: i * .09 }); this.tone(f * 2.76, .35, .045, { wait: i * .09 }); }); },
+  sting() { this.tone(170, .5, .42, { type: 'sawtooth', to: 46 }); this.rush(900, 140, .3, .9, { filter: 'lowpass' }); },
+  toss() { this.rush(240, 620, .18, .7); },
+  tick() { this.tone(980, .06, .16, { type: 'square' }); },
+  count(last) { this.tone(last ? 1046.5 : 523.25, last ? .5 : .2, .36, { type: 'triangle' }); },
+  over() { [784, 659.25, 523.25, 392].forEach((f, i) => this.tone(f, .6, .3, { type: 'triangle', wait: i * .17 })); },
+};
+
+// ====================================================================
+// Rules
+// ====================================================================
+const RULES = {
+  start: 45, most: 60,                          // seconds on the clock at the start, and the most it can hold
+  sting: 5,                                     // seconds an urchin costs
+  bonus: done => Math.max(3, Math.round(7 - done * .3)),              // seconds for each order; shrinks as you go
+  size: done => done < 2 ? 2 : done < 6 ? 3 : done < 11 ? 4 : 5,      // fruits per order
+  wave: done => 1 + Math.min(3, Math.floor(done / 3)) + (Math.random() < .5 ? 1 : 0),
+  gap: done => Math.max(1, 1.75 - done * .06),  // seconds between waves
+  urchin: done => done < 1 ? 0 : Math.min(.8, .16 + done * .03),      // chance of one in a wave
+  speed: done => 1 + Math.min(.45, done * .015),
+};
+const KNIFE_SPEED = 420;                        // slower than this (units a second) is a resting finger, not a swipe
+const SWING = { start: 2800, end: 1700, sting: 5200, extra: 30 };     // a swung phone cuts from this speed until it slows to this one; only fast swings touch urchins; and it reaches further
+
+let W = 1600, state = 'ready';                  // ready, count, play, paused, over
+let clock = 0, gameTime = 0;                    // seconds; gameTime stands still while paused or counting down
+let score = 0, best = +kept.get('best') || 0, timeLeft = 0, done = 0, order = null, nextWave = 0, numbUntil = 0, endedAt = 0, shake = 0;
+let flying = [], halves = [], drops = [], stains = [], pours = [], words = [];
+let soon = [], onClock = [];                    // things that happen later, on game time and on the wall clock
+const blades = new Map();
+const after = (wait, run) => soon.push({ at: gameTime + wait, run });
+const afterClock = (wait, run) => onClock.push({ at: clock + wait, run });
+function runDue(list, now) { const due = list.filter(e => e.at <= now); for (const e of due) { list.splice(list.indexOf(e), 1); e.run(); } }
+
+function setState(next) { state = next; document.body.dataset.state = next; showStart(); keepScreenOn(next === 'play' || next === 'count'); if (next !== 'over') report(); }
+let screenLock = null;
+function keepScreenOn(on) {                     // swinging the phone doesn't count as using the computer, so its screen could turn off mid-game
+  if (on && !screenLock && navigator.wakeLock) screenLock = navigator.wakeLock.request('screen').catch(() => null);
+  else if (!on && screenLock) { screenLock.then(lock => lock && lock.release()); screenLock = null; }
+}
+function go() {                                 // start, carry on, or play again
+  Sound.wake();
+  if (state === 'ready' || (state === 'over' && gameTime - endedAt > .8)) newGame();
+  else if (state !== 'paused') return;
+  setState('count'); onClock = []; afterClock(.3, showWake);
+  const say = i => {
+    $('count').textContent = ['3', '2', '1', 'Slice!'][i]; restart($('count'), 'pop'); Sound.count(i === 3);
+    if (i === 3) setState('play'); else afterClock(swinging ? .85 : .62, () => say(i + 1));      // a phone you swing has to be raised first
+  };
+  afterClock(0, () => say(0));
+}
+function pause(why, by = '') {
+  if (state !== 'play' && state !== 'count') return;
+  onClock = []; $('count').textContent = ''; pausedBy = by; $('why').textContent = why || (phones.length ? 'Carry on here or on your phone.' : ''); setState('paused');
+}
+function newGame() {
+  flying = []; halves = []; drops = []; stains = []; pours = []; words = []; soon = []; blades.clear(); $('hands').replaceChildren();
+  score = 0; done = 0; knife = ''; timeLeft = RULES.start; nextWave = gameTime; numbUntil = 0; shake = 0;
+  $('clock').className = ''; newOrder(); showScore(); showTime();
+}
+function finish() {
+  for (const b of blades.values()) comboEnds(b);
+  timeLeft = 0; endedAt = gameTime; soon = []; showTime(); Sound.over();
+  const record = score > best; if (record) { best = score; kept.set('best', best); }
+  $('final').textContent = score;
+  $('summary').textContent = `${done} ${done === 1 ? 'order' : 'orders'} served. ${record ? 'A new best!' : `Best: ${best}`}`;
+  setState('over'); after(.8, report);          // the phone hears a moment later, so a last swipe can't press "Play again"
+}
+
+function newOrder() {
+  const wanted = [];
+  while (wanted.length < RULES.size(done)) { const k = pick(FRUITS); if (wanted.filter(w => w === k).length < 2) wanted.push(k); }
+  order = wanted.map(kind => ({ kind, done: false }));
+  $('orderNo').textContent = done + 1; $('juices').replaceChildren();
+  $('wanted').replaceChildren(...order.map(item => {
+    const li = document.createElement('li'), img = new Image(); img.src = fruitIcon[item.kind]; img.alt = item.kind === 'dragon' ? 'dragon fruit' : item.kind; li.append(img); item.li = li; return li;
+  }));
+  $('order').className = ''; restart($('order'), 'fresh');
+}
+function pourInto(item, kind, last, size, slot) {      // the juice has reached the glass
+  const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect'), h = 112 / size;
+  for (const [k, v] of Object.entries({ class: 'juice', x: 0, width: 100, y: 144 - h * (slot + 1), height: h + 1, fill: KINDS[kind].juice })) r.setAttribute(k, v);
+  $('juices').append(r); Sound.pour();
+  if (last) { after(.22, () => { Sound.served(); restart($('order'), 'served'); }); after(.8, newOrder); }
+}
+
+function toss(kind) {
+  const r = kind === 'urchin' ? URCHIN.r : KINDS[kind].r, x = rand(.1, .9) * W, top = rand(240, 500);
+  const peak = Math.max((x + .04 * W) / 2, Math.min((x + .96 * W) / 2, x + rand(-.26, .26) * W));      // stays on screen all the way
+  const g = 1150 * RULES.speed(done) ** 2, vy = -Math.sqrt(2 * g * (H + r - top));
+  flying.push({ kind, r, x, y: H + r, vx: (peak - x) / (-vy / g), vy, g, turn: rand(-.6, .6), spin: rand(-1.5, 1.5) });
+  Sound.toss();
+}
+function nextFruit() {                          // mostly what the order still needs, unless it's already in the air
+  const need = order ? order.filter(i => !i.done).map(i => i.kind) : [];
+  for (const f of flying) { const i = need.indexOf(f.kind); if (i >= 0) need.splice(i, 1); }
+  return need.length && Math.random() < .72 ? pick(need) : pick(FRUITS);
+}
+function wave() {
+  const n = RULES.wave(done), stream = Math.random() < .4, step = stream ? .26 : .08;
+  for (let i = 0; i < n; i++) after(i * step, () => toss(nextFruit()));
+  if (Math.random() < RULES.urchin(done)) after(rand(0, n * step + .3), () => toss('urchin'));
+  nextWave = gameTime + RULES.gap(done) + n * step * .6;
+}
+
+function touch(key, kind, x, y, color = CREAM) {        // one knife position, from a finger or the mouse; x and y in units
+  const t = seconds();
+  let b = blades.get(key);
+  if (!b || kind === 'd') { if (b) comboEnds(b); blades.set(key, b = { points: [], down: true, run: 0, lastCut: 0, color }); }
+  if (kind === 'u') { b.down = false; return; }
+  const from = b.points[b.points.length - 1], to = { x, y, t };
+  b.points.push(to);
+  if (!from || state !== 'play') return;
+  const speed = Math.hypot(x - from.x, y - from.y) / Math.max(t - from.t, 1 / 240);
+  if (speed < KNIFE_SPEED) return;
+  if (speed > 1800) Sound.swish(speed);
+  cut(b, from, to, speed);
+}
+function swing(key, x, y, sent, color) {        // where a phone that's being swung points, about 60 times a second; sent: the phone's own clock, in seconds
+  let b = blades.get(key);
+  if (!b) blades.set(key, b = { points: [], air: true, down: false, run: 0, lastCut: 0, color });
+  const last = b.points[b.points.length - 1];
+  if (last && sent <= last.sent) return;        // a newer one overtook it on the way here
+  const to = { x, y, t: seconds(), sent }, path = b.points.filter(p => sent - p.sent < .06);
+  if (!path.length && last && sent - last.sent < .2) path.push(last);      // a few got lost
+  const from = path[0];
+  b.points.push(to); path.push(to);
+  if (b.points.length > 40) b.points.shift();
+  if (!from || state !== 'play') return;
+  const speed = Math.hypot(x - from.x, y - from.y) / Math.max(sent - from.sent, .008);      // over the last few positions, so one that arrives late doesn't look like a swing
+  if (!b.down && speed > SWING.start) {         // this is a swing: it also cuts what it passed while speeding up
+    b.down = true; Sound.swish(speed * .4);
+    for (let i = 1; i < path.length; i++) { path[i - 1].hot = true; cut(b, path[i - 1], path[i], speed); }
+  } else if (b.down && speed < SWING.end) b.down = false;
+  else if (b.down) cut(b, path[path.length - 2], to, speed);
+  to.hot = b.down;                              // only the cutting part of the path leaves a trail
+}
+function cut(b, from, to, speed) {              // everything the knife meets on its way
+  if (gameTime < numbUntil) return;
+  for (const f of [...flying]) {
+    const reach = f.kind === 'urchin' ? f.r * (b.air ? .7 : .85) : f.r * 1.16 + (b.air ? SWING.extra : 0);          // kind to near misses, fair about urchins
+    if (gap(f, from, to) > reach) continue;
+    if (f.kind !== 'urchin') slice(f, b, from, to, speed);
+    else if (!b.air || speed > SWING.sting) { sting(f); return; }
+  }
+}
+function gap(p, a, b) {                         // distance from a point to the line a-b
+  const dx = b.x - a.x, dy = b.y - a.y, k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - dx * k, p.y - a.y - dy * k);
+}
+
+function slice(f, blade, from, to, speed) {
+  flying.splice(flying.indexOf(f), 1);
+  const angle = Math.atan2(to.y - from.y, to.x - from.x), cos = Math.cos(angle), sin = Math.sin(angle), { juice, note } = KINDS[f.kind], carry = Math.min(speed * .06, 170);
+  for (const side of [-1, 1]) halves.push({ kind: f.kind, r: f.r, x: f.x, y: f.y, turn: f.turn, cut: angle - f.turn, side, spin: f.spin * .4 + side * rand(.7, 1.9), g: f.g,
+    vx: f.vx * .5 - sin * side * 165 + cos * carry, vy: f.vy * .45 + cos * side * 165 + sin * carry - 70 });
+  for (let i = 0; i < 18; i++) { const a = angle + (Math.random() < .5 ? 0 : Math.PI) + rand(-.8, .8), v = rand(120, 760); drops.push({ x: f.x, y: f.y, vx: Math.cos(a) * v + cos * carry, vy: Math.sin(a) * v - 90, r: rand(4, 13), color: juice, g: 1500, life: rand(.5, 1.1) }); }
+  stains.push({ x: f.x, y: f.y, r: f.r * rand(1.25, 1.6), turn: rand(0, TAU), shape: pick(STAINS), color: juice, born: gameTime }); if (stains.length > 14) stains.shift();
+  cuts.push({ x: f.x, y: f.y, angle, r: f.r * 2, born: seconds() });
+
+  const item = order && order.find(i => !i.done && i.kind === f.kind), points = item ? 20 : 10;
+  score += points; words.push({ text: `+${points}`, x: f.x, y: f.y - f.r * .4, size: item ? 66 : 48, color: item ? '#ffc526' : CREAM, born: clock });
+  Sound.slice(note, item);
+  if (item) {
+    item.done = true; item.li.className = 'done';
+    const slot = order.filter(i => i.done).length - 1, size = order.length, last = slot === size - 1;
+    pours.push({ x: f.x, y: f.y, color: juice, born: gameTime, arrive: () => pourInto(item, f.kind, last, size, slot) });
+    if (last) {                                 // the clock gets its time at once, so it can't run out while the juice is on its way
+      const extra = RULES.bonus(done); done++; order = null; score += size * 25;
+      timeLeft = Math.min(RULES.most, timeLeft + extra); showBonus(`+${extra}`); showTime();
+    }
+  }
+  if (gameTime - blade.lastCut > .45) comboEnds(blade);
+  blade.run++; blade.lastCut = gameTime; blade.spot = { x: f.x, y: f.y };
+  showScore();
+}
+function comboEnds(blade) {
+  if (blade.run >= 3) {
+    const points = blade.run * 10; score += points; Sound.combo(blade.run); showScore();
+    words.push({ text: `${blade.run} in one ${blade.air ? 'swing' : 'swipe'}! +${points}`, x: Math.max(330, Math.min(W - 330, blade.spot.x)), y: Math.max(300, blade.spot.y - 90), size: 72, color: '#ffc526', born: clock, life: 1.3 });
+  }
+  blade.run = 0;
+}
+function sting(f) {
+  flying.splice(flying.indexOf(f), 1); numbUntil = gameTime + .5; Sound.sting(); if (!calm.matches) shake = 1;
+  for (let i = 0; i < 22; i++) { const a = i / 22 * TAU, v = rand(260, 620); drops.push({ x: f.x + Math.cos(a) * 40, y: f.y + Math.sin(a) * 40, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, spike: a, r: 30, color: '#1c1036', g: 1300, life: rand(.6, 1.1) }); }
+  words.push({ text: `Ouch! -${RULES.sting} seconds`, x: Math.max(330, Math.min(W - 330, f.x)), y: Math.max(300, f.y), size: 72, color: '#ff9d8f', born: clock, life: 1.3 });
+  timeLeft = Math.max(0, timeLeft - RULES.sting); showBonus(`-${RULES.sting}`); showTime();
+}
+
+function step(dt) {
+  clock += dt; runDue(onClock, clock);
+  words = words.filter(w => clock - w.born < (w.life || .8)); shake = Math.max(0, shake - dt * 2.6);
+  if (state === 'paused' || state === 'count') return;
+  gameTime += dt; runDue(soon, gameTime);
+  if (state === 'play') {
+    const before = Math.ceil(timeLeft); timeLeft -= dt;
+    if (timeLeft <= 0) finish();
+    else {
+      if (Math.ceil(timeLeft) !== before) { showTime(); if (timeLeft < 10) restart($('clock'), 'beat'); if (timeLeft < 5) Sound.tick(); }
+      showRing(); if (gameTime >= nextWave) wave();
+    }
+  }
+  for (const b of blades.values()) if (b.run && gameTime - b.lastCut > .45) comboEnds(b);
+  for (const p of [...flying, ...halves, ...drops]) { p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.turn !== undefined) p.turn += p.spin * dt; if (p.life) p.life -= dt; }
+  const seen = p => p.y < H + p.r * 1.5 || p.vy < 0;
+  flying = flying.filter(seen); halves = halves.filter(seen); drops = drops.filter(d => seen(d) && d.life > 0);
+  stains = stains.filter(s => gameTime - s.born < 5);
+  for (const p of pours.filter(p => gameTime - p.born >= POUR)) { pours.splice(pours.indexOf(p), 1); p.arrive(); }
+}
+
+// ---------------- Score, clock and order on screen ----------------
+function restart(el, name) { el.classList.remove(name); void el.getBoundingClientRect(); el.classList.add(name); }   // plays a CSS animation again
+function showScore() { $('score').textContent = score; }
+function showTime() { $('secs').textContent = Math.ceil(timeLeft); $('clock').classList.toggle('low', timeLeft <= 10); showRing(); }
+function showRing() { $('ring').style.strokeDasharray = `${Math.max(0, timeLeft) / RULES.most * 238.8} 239`; }
+function showBonus(text) { $('bonus').textContent = text; $('bonus').style.color = text[0] === '-' ? '#ff9d8f' : '#ffc526'; restart($('bonus'), 'show'); }
+
+// ====================================================================
+// Drawing
+// ====================================================================
+const POUR = .42;                               // seconds the juice takes to reach the glass
+let cuts = [], glassAt = { x: 1500, y: 150 };
+const STAINS = Array.from({ length: 6 }, () => {    // juice splashes
+  const p = new Path2D(), n = 15, ring = Array.from({ length: n }, (_, i) => { const r = i % 2 ? rand(.42, .66) : rand(.72, 1), a = i / n * TAU + rand(-.09, .09); return [Math.cos(a) * r, Math.sin(a) * r]; });
+  ring.forEach(([x, y], i) => { const [nx, ny] = ring[(i + 1) % n]; if (!i) p.moveTo((x + ring[n - 1][0]) / 2, (y + ring[n - 1][1]) / 2); p.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2); });
+  for (let i = 0; i < 9; i++) { const a = rand(0, TAU), d = rand(.95, 1.5), r = rand(.03, .11); p.moveTo(Math.cos(a) * d + r, Math.sin(a) * d); p.arc(Math.cos(a) * d, Math.sin(a) * d, r, 0, TAU); }
+  return p;
+});
+// The fruit around the title: kind, look, size, x (from the left, or from the right if negative), y, turn
+const STILL = [['watermelon', 'inside', 165, 215, 655, -.35], ['lemon', 'outside', 92, 150, 385, .5], ['orange', 'outside', 112, 395, 800, .15], ['kiwi', 'inside', 74, 345, 480, -.2],
+  ['dragon', 'outside', 140, -205, 640, .16], ['strawberry', 'outside', 104, -395, 790, -.3], ['orange', 'inside', 88, -150, 370, .3], ['urchin', 'outside', 62, -318, 432, .1]];
+
+function stamp(c, kind, look, r, x, y, turn, clip) {     // draws one sprite with its print shadow
+  for (const l of ['shadow', look]) {
+    const s = sprite(kind, l, r), off = l === 'shadow' ? r * .09 : 0;
+    c.save(); c.translate(x + off, y + off * 1.3); c.rotate(turn);
+    if (clip) { c.rotate(clip.cut); c.beginPath(); c.rect(-s.half, clip.side < 0 ? -s.half : 0, s.half * 2, s.half); c.clip(); c.rotate(-clip.cut); }
+    if (l === 'shadow') c.globalAlpha = .3;
+    c.drawImage(s, -s.half, -s.half, s.half * 2, s.half * 2); c.restore();
+  }
+  if (clip) { c.save(); c.translate(x, y); c.rotate(turn + clip.cut); c.beginPath(); c.moveTo(-r * .97, 0); c.lineTo(r * .97, 0); c.strokeStyle = CREAM; c.lineWidth = 6; c.lineCap = 'round'; c.stroke(); c.restore(); }
+}
+function drawBlade(c, b, now) {
+  b.points = b.points.filter((p, i) => now - p.t < .15 || ((b.down || b.air) && i === b.points.length - 1));
+  const pts = b.points.filter(p => now - p.t < .15 && (p.hot || !b.air));
+  if (pts.length > 2) {
+    const line = [];                            // smooth the path between the positions we were sent
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [p0, p1, p2, p3] = [pts[i - 1] || pts[i], pts[i], pts[i + 1], pts[i + 2] || pts[i + 1]];
+      for (let k = 0; k < 4; k++) { const t = k / 4, f = (a, b2, d, e) => .5 * (2 * b2 + (d - a) * t + (2 * a - 5 * b2 + 4 * d - e) * t * t + (3 * b2 - a - 3 * d + e) * t * t * t); line.push([f(p0.x, p1.x, p2.x, p3.x), f(p0.y, p1.y, p2.y, p3.y)]); }
+    }
+    line.push([pts[pts.length - 1].x, pts[pts.length - 1].y]);
+    const left = [], right = [], n = line.length;
+    line.forEach(([x, y], i) => {
+      const [ax, ay] = line[Math.max(0, i - 1)], [bx, by] = line[Math.min(n - 1, i + 1)], d = Math.hypot(bx - ax, by - ay) || 1, k = i / (n - 1), w = 17 * Math.sin(Math.min(1, k * 1.12) * Math.PI * .62) * (k > .9 ? (1 - k) * 10 : 1);
+      left.push([x - (by - ay) / d * w, y + (bx - ax) / d * w]); right.unshift([x + (by - ay) / d * w, y - (bx - ax) / d * w]);
+    });
+    c.beginPath(); [...left, ...right].forEach(([x, y]) => c.lineTo(x, y)); c.closePath();
+    c.lineJoin = 'round'; c.lineWidth = 9; c.strokeStyle = INK; c.stroke(); c.fillStyle = b.color; c.fill();
+  }
+  if (b.air) return drawHand(b, now);
+  const tip = b.points[b.points.length - 1];
+  if (tip && b.down) { disc(c, tip.x, tip.y, 17, INK); disc(c, tip.x, tip.y, 12, b.color); }
+  return b.down || pts.length;
+}
+function drawHand(b, now) {                     // the knife itself, for a phone that's being swung: its tip is where the phone points
+  const tip = b.points[b.points.length - 1];
+  if (!tip || now - tip.t > .6 || state === 'over') { if (b.hand) b.hand.remove(); return false; }
+  if (!b.hand) { b.hand = $('handShape').content.firstElementChild.cloneNode(true); b.hand.style.setProperty('--blade', b.color); $('hands').append(b.hand); }
+  const x = Math.max(15, Math.min(W - 15, tip.x)), y = Math.max(15, Math.min(H - 60, tip.y)), scale = $('stage').clientHeight / H;
+  b.hand.style.transform = `translate(${x * scale}px, ${y * scale}px) rotate(${Math.atan2(x - W / 2, 1750 - y)}rad) translate(-50%, -2%)`;
+  return true;
+}
+function draw() {
+  const c = $('play').getContext('2d'), now = seconds();
+  c.setTransform(px, 0, 0, px, 0, 0); c.clearRect(0, 0, W, H);
+  for (const s of stains) { const age = gameTime - s.born; c.save(); c.translate(s.x, s.y); c.rotate(s.turn); const k = s.r * Math.min(1, .6 + age * 6); c.scale(k, k); c.globalAlpha = .8 * Math.min(1, (5 - age) / 3.5); c.fillStyle = s.color; c.fill(s.shape); c.restore(); }
+  if (state === 'ready') {
+    const k = Math.min(1, W / 1600), sway = calm.matches ? 0 : 1;
+    STILL.forEach(([kind, look, r, x, y, turn], i) => stamp(c, kind, look, r * k, (x < 0 ? W : 0) + x * k, y + Math.sin(clock * 1.1 + i * 1.7) * 9 * sway, turn + Math.sin(clock * .8 + i) * .05 * sway));
+  }
+  for (const f of flying) stamp(c, f.kind, 'outside', f.r, f.x, f.y, f.turn);
+  for (const h of halves) stamp(c, h.kind, 'inside', h.r, h.x, h.y, h.turn, h);
+  for (const d of drops) {
+    c.fillStyle = d.color; c.beginPath();
+    if (d.spike !== undefined) { c.save(); c.translate(d.x, d.y); c.rotate(d.spike); c.moveTo(-d.r, -7); c.lineTo(d.r, 0); c.lineTo(-d.r, 7); c.closePath(); c.lineWidth = 7; c.lineJoin = 'round'; c.strokeStyle = CREAM; c.stroke(); c.fill(); c.restore(); }
+    else { const v = Math.hypot(d.vx, d.vy), k = Math.min(1, d.life * 3); c.ellipse(d.x, d.y, d.r * k * (1 + v / 900), d.r * k, Math.atan2(d.vy, d.vx), 0, TAU); c.fill(); }
+  }
+  cuts = cuts.filter(k => now - k.born < .13);
+  for (const k of cuts) at(c, k.x, k.y, k.angle, 1, () => { const w = 13 * (1 - (now - k.born) / .13); c.beginPath(); c.moveTo(-k.r, 0); c.lineTo(0, -w); c.lineTo(k.r, 0); c.lineTo(0, w); c.closePath(); c.fillStyle = CREAM; c.fill(); });
+  for (const p of pours) for (let i = 0; i < 6; i++) {      // a string of juice on its way to the glass
+    const t = Math.max(0, Math.min(1, (gameTime - p.born) / POUR - i * .05)), e = t * t * (3 - 2 * t), mx = (p.x + glassAt.x) / 2, my = Math.min(p.y, glassAt.y) - 160;
+    disc(c, (1 - e) ** 2 * p.x + 2 * e * (1 - e) * mx + e * e * glassAt.x, (1 - e) ** 2 * p.y + 2 * e * (1 - e) * my + e * e * glassAt.y, 17 - i * 2.2, p.color);
+  }
+  for (const [key, b] of blades) if (!drawBlade(c, b, now) && !b.run) blades.delete(key);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const w of words) {
+    const t = (clock - w.born) / (w.life || .8), size = w.size * (t < .12 ? .6 + t * 3.4 : Math.min(1, (1 - t) * 6));      // pops in, then shrinks away
+    if (size < 12) continue;
+    c.font = `900 ${size}px "League Spartan", "Block stand-in", sans-serif`;
+    const text = w.text.toUpperCase();
+    c.lineJoin = 'round'; c.lineWidth = size * .2; c.strokeStyle = INK; c.strokeText(text, w.x, w.y - t * 60);
+    c.fillStyle = w.color; c.fillText(text, w.x, w.y - t * 60);
+  }
+  $('scene').style.transform = shake ? `translate(${Math.sin(clock * 71) * shake * 9}px, ${Math.cos(clock * 83) * shake * 9}px) scale(1.025)` : '';
+}
+function resize() {
+  const box = $('stage').getBoundingClientRect();
+  W = H * box.width / box.height;
+  const sharp = Math.min(devicePixelRatio || 1, 2, Math.sqrt(8e6 / (box.width * box.height)));      // stay smooth on very large screens
+  px = box.height * sharp / H; sprites.clear();
+  for (const id of ['back', 'play', 'front']) { $(id).width = Math.round(box.width * sharp); $(id).height = Math.round(box.height * sharp); }
+  for (const [id, painter] of [['back', paintSky], ['front', paintOrchard]]) { const c = $(id).getContext('2d'); c.setTransform(px, 0, 0, px, 0, 0); painter(c, W); }
+  const u = Math.min(innerHeight / 100, innerWidth / 160) / box.height * H;     // the same --u as in the styles
+  glassAt = { x: W - 9.4 * u, y: 6.6 * u };
+}
+
+// ====================================================================
+// Phones. Each one connects straight to this page: see link.js
+// ====================================================================
+const here = location.hash === '#here';         // played on the phone's own screen, with a finger
+const phonePage = new URL('phone.html', location);
+let phones = [], code = null, byMouse = here, pausedBy = '', knife = '';      // code: null while we're getting one, '' if phones can't connect
+let players = [];                               // phones that have played, in order: the second one gets a yellow knife
+let swinging = false;                           // a phone will be swung, instead of swiped on
+const ready = () => byMouse || phones.some(p => p.way);      // someone can play
+const room = here ? null : new Room({ code(now) { code = now; drawCode(); showStart(); }, phones: setPhones, message: hear, stuck() { document.body.classList.add('stuck'); } });
+function report() { if (room) room.tell(state === 'over' ? `over ${score} ${best}` : state); }
+
+function hear(phone, [what, kind, finger, ...where]) {
+  if (what === 'go') return go();
+  if (what === 'pause') return pause('');
+  if (what !== 'k') return;                     // k <d|m|u> <finger> <x> <y>, or k a s <x> <y> <milliseconds>; x and y from 0 to 1
+  const [x, y, sent] = where.map(Number);
+  if (kind !== 'u' && !(Math.abs(x) < 3 && Math.abs(y) < 3)) return;
+  knife = 'phone';
+  if (!players.includes(phone.number)) players.push(phone.number);
+  const key = `k ${phone.number} ${finger}`, color = players.indexOf(phone.number) % 2 ? '#ffc526' : CREAM;
+  if (kind === 'a') { if (sent) swing(key, x * W, y * H, sent / 1000, color); } else touch(key, kind, x * W, y * H, color);
+}
+function setPhones(now, arrived) {
+  const fewer = now.length < phones.length, lost = phones.length && !now.length;
+  if (fewer) players = [];
+  for (const [key, b] of [...blades]) if (key !== 'mouse' && (fewer || (arrived && key.startsWith(`k ${arrived.number} `)))) { if (b.hand) b.hand.remove(); blades.delete(key); }
+  if (now.length) document.body.classList.remove('stuck');
+  phones = now; swinging = now.some(p => p.way === 'swing'); document.body.classList.toggle('swinging', swinging);
+  if (lost && knife !== 'mouse') pause('Your phone disconnected. The game carries on when it\'s back.', 'lost');
+  if (state === 'paused' && pausedBy === 'lost' && now.some(p => p.way)) go();
+  showStart();
+}
+function drawCode() {                           // the QR code opens the phone's page, with the code of this game
+  document.body.dataset.code = code ? 'on' : code === null ? 'wait' : 'off';
+  if (!code) return;
+  $('codeText').textContent = code; $('address').textContent = phonePage.host + phonePage.pathname.replace(/(\/)?phone\.html$/, '');
+  load('qr').then(() => {
+    const q = qrcode(0, 'M'); q.addData(`${phonePage}#${code}`); q.make();
+    const n = q.getModuleCount(); let d = '';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
+    for (const svg of document.querySelectorAll('.qr')) { svg.setAttribute('viewBox', `-1 -1 ${n + 2} ${n + 2}`); svg.innerHTML = `<path d="${d}" fill="${INK}" shape-rendering="crispEdges"/>`; }
+  }, () => {});                                 // without it, the code can still be typed
+}
+function showStart() {
+  const waiting = !ready(), swipes = phones.some(p => p.way === 'finger') && !swinging;
+  document.body.dataset.view = phones.length || byMouse ? 'rules' : 'join';
+  $('howText').innerText = here ? 'Swipe\nto slice' : !phones.length ? 'Slice with\nyour mouse' : swipes ? 'Swipe on your\nphone to slice' : 'Swing your\nphone to slice';
+  document.body.classList.toggle('waiting', waiting);
+  $('startButton').textContent = waiting ? 'Look at your phone' : here ? 'Tap to start' : 'Click to start';
+  $('startNote').textContent = waiting ? 'Turn on motion there' : phones.length ? 'or tap Start on your phone' : '';
+  $('extraText').textContent = pausedBy === 'lost' && state === 'paused' ? 'Page closed?\nScan to come back' : phones.length ? 'Another player?\nScan to join' : 'Got a phone?\nScan to swing it';
+}
+
+// ====================================================================
+// Mouse, keyboard and buttons
+// ====================================================================
+let fillScreen = kept.get('fillScreen') !== '0';      // the "Exit full screen" button turns this off
+async function start() {                        // a click or a key on this computer: browsers only allow full screen in answer to one
+  Sound.wake(); document.body.classList.remove('unheard');
+  if (state === 'ready' && !ready()) return;
+  await fill();
+  go();
+}
+async function fill() {
+  if (!fillScreen || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+  const filled = document.documentElement.requestFullscreen().catch(() => {});
+  await Promise.race([filled, new Promise(r => setTimeout(r, 1500))]);      // count down once the screen has settled
+}
+// If the game was started from a phone, this page hasn't been clicked yet, and browsers only allow sound after a click
+function showWake() { document.body.classList.toggle('unheard', !here && Sound.on && Sound.ctx.state !== 'running'); }
+addEventListener('click', () => { if (document.body.classList.contains('unheard')) { document.body.classList.remove('unheard'); Sound.wake(); fill(); } });
+for (const id of ['start', 'paused', 'over']) $(id).onclick = start;
+$('byMouse').onclick = e => { e.stopPropagation(); Sound.wake(); byMouse = true; showStart(); };
+$('stage').addEventListener('pointermove', e => {     // without a phone, the mouse is the knife, or a finger on a touch screen
+  const mouse = e.pointerType === 'mouse';
+  if (state !== 'play' || (mouse && !(e.movementX || e.movementY))) return;
+  const key = mouse ? 'mouse' : `finger ${e.pointerId}`, box = $('stage').getBoundingClientRect(), b = blades.get(key), last = b && b.points[b.points.length - 1];
+  knife = 'mouse'; touch(key, !last || seconds() - last.t > .1 ? 'd' : 'm', (e.clientX - box.left) / box.width * W, (e.clientY - box.top) / box.height * H);
+});
+for (const end of ['pointerup', 'pointercancel']) $('stage').addEventListener(end, e => { if (blades.has(`finger ${e.pointerId}`)) touch(`finger ${e.pointerId}`, 'u'); });
+$('sound').onclick = () => { Sound.wake(); Sound.turn(!Sound.on); showSound(); };
+const showSound = () => { $('sound').textContent = Sound.on ? 'Sound on' : 'Sound off'; };
+$('full').onclick = () => {
+  fillScreen = !document.fullscreenElement; kept.set('fillScreen', fillScreen ? 1 : 0);
+  if (fillScreen) document.documentElement.requestFullscreen(); else document.exitFullscreen();
+};
+document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; if (!document.fullscreenElement) pause(''); });
+addEventListener('keydown', e => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (key === ' ' || key === 'enter') { if (e.target.closest && e.target.closest('#tools, #join, #wake')) return; e.preventDefault(); start(); }
+  else if (key === 'p' || key === 'escape') state === 'paused' ? go() : pause('');
+  else if (key === 'm') $('sound').click();
+  else if (key === 'f') $('full').click();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause('You switched away from the game.'); });
+addEventListener('resize', resize);
+
+$('howSlice').src = icon(g => { g.scale(.66, .66); for (const side of [-1, 1]) { g.save(); g.rotate(-.5); g.translate(0, side * 13); g.beginPath(); g.rect(-160, side < 0 ? -160 : 0, 320, 160); g.clip(); outline(g, 'watermelon', 9, INK); INSIDE.watermelon(g); g.restore(); } });
+$('howOrder').src = icon(g => {
+  const glass = new Path2D('M-50 -44H50L40 82Q39 90 31 90H-31Q-39 90 -40 82Z');
+  g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(8, 30); g.lineTo(42, -96);
+  g.lineWidth = 20; g.strokeStyle = INK; g.stroke(); g.lineWidth = 10; g.strokeStyle = '#e5322d'; g.stroke();
+  g.save(); g.clip(glass); [[INK, -50], ['#93cf3c', -18], ['#ff8a1c', 18], ['#ff4a55', 54]].forEach(([color, y]) => { g.fillStyle = color; g.fillRect(-60, y, 120, 110); }); g.restore();
+  g.lineWidth = 9; g.strokeStyle = INK; g.stroke(glass);
+});
+$('howUrchin').src = fruitIcon.urchin;
+$('full').hidden = !document.documentElement.requestFullscreen;      // iPhones don't offer it
+document.body.classList.toggle('here', here);
+$('help').textContent = /Mac/.test(navigator.platform) ? 'Use the same Wi-Fi, and allow this browser under System Settings > Privacy & Security > Local Network.' : 'Use the same Wi-Fi for both, and turn off any VPN.';
+if (here) addEventListener('resize', () => { if (innerHeight > innerWidth) pause(''); });
+showSound(); resize(); drawCode(); showStart();
+let lastFrame = performance.now();
+requestAnimationFrame(function frame(ms) { step(Math.max(0, Math.min((ms - lastFrame) / 1000, .05))); lastFrame = ms; draw(); requestAnimationFrame(frame); });
+</script>
+</body>
+</html>

@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#12398f">
+<title>Slice &amp; Squeeze: your phone is the knife</title>
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600..900&family=Yellowtail&display=swap">
+<script src="link.js"></script>
+<style>
+  :root { --cream: #fff1d0; --ink: #0d2458; --yellow: #ffc526; --red: #e5322d; --script: Yellowtail, "Snell Roundhand", cursive; --block: "League Spartan", "Block stand-in", sans-serif; }
+  @font-face { font-family: "Block stand-in"; src: local("Arial Black"), local("Arial-Black"); size-adjust: 84%; }      /* while the web font loads, or where it is blocked */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  html, body {
+    height: 100%; overflow: hidden; overscroll-behavior: none; background: #12398f; color: var(--cream); font: 900 18px/1.25 var(--block);
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
+  }
+  .sky {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; touch-action: none;
+    padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);
+    --sun: radial-gradient(circle at 50% 108%, var(--yellow) 0 21vmin, var(--cream) 21.3vmin 22.4vmin, transparent 22.7vmin);
+    background:
+      var(--sun),
+      repeating-conic-gradient(from 4.5deg at 50% 108%, rgba(255,241,208,.075) 0 9deg, transparent 9deg 18deg),
+      radial-gradient(circle at 50% 108%, #2f78de 0 46vmax, #2264ca 46.2vmax 68vmax, #1b54b6 68.2vmax 92vmax, #12398f 92.2vmax);
+  }
+  button { font: 900 19px/1 var(--block); text-transform: uppercase; color: var(--cream); background: var(--ink); border: 3px solid var(--cream); border-radius: 30px; padding: .15em 20px 0; min-height: 50px; }
+  button:active { opacity: .8; }
+
+  /* Cards: joining, permission, paused, time's up */
+  #card { width: 100%; max-width: 340px; max-height: 100%; overflow-y: auto; touch-action: pan-y; padding: 22px 22px 24px; background: var(--cream); color: var(--ink); box-shadow: 5px 6px 0 var(--ink); }
+  h1 { font: 400 46px/1.05 var(--script); }
+  #text { margin: 8px 0 18px; font-size: 18px; font-weight: 600; line-height: 1.3; white-space: pre-line; } #text b { font-weight: 900; overflow-wrap: anywhere; }
+  #card button { display: block; width: 100%; }
+  #main { min-height: 58px; font-size: 22px; background: var(--red); border-color: var(--ink); }
+  #other { margin-top: 8px; margin-bottom: -8px; font-size: 16px; text-transform: none; font-weight: 700; background: none; border-color: transparent; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+  form { display: flex; gap: 10px; }
+  input { flex: 1; min-width: 0; height: 58px; padding: .15em 0 0; border: 3px solid var(--ink); border-radius: 0; background: #fff; color: var(--ink); font: 900 28px/1 var(--block); letter-spacing: .14em; text-align: center; text-transform: uppercase; outline: none; -webkit-user-select: text; user-select: text; }
+  input:focus { border-color: var(--red); }
+  #card form button { width: auto; min-height: 58px; background: var(--red); border-color: var(--ink); }
+
+  /* The knife */
+  #trail { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hint { font-size: 34px; line-height: 1.1; text-transform: uppercase; text-shadow: 2px 2px 0 var(--ink); pointer-events: none; transition: opacity .4s; }
+  .hint span { display: block; margin-top: 10px; font-size: 18px; line-height: 1.25; font-weight: 700; text-transform: none; }
+  #knife.used .hint { opacity: 0; }
+  #knife.air .swipe, #knife:not(.air) .swing { display: none; }
+  #knife.air { --sun: linear-gradient(transparent, transparent); }      /* the Center button takes the sun's place */
+  #knife .hint.swing { margin-bottom: 20vh; }
+  #pause { position: absolute; top: calc(env(safe-area-inset-top) + 14px); right: calc(env(safe-area-inset-right) + 14px); }
+  #swingInstead { position: absolute; top: calc(env(safe-area-inset-top) + 14px); left: calc(env(safe-area-inset-left) + 14px); }
+  #center { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 5vh); width: 136px; height: 136px; margin-left: -68px; padding: .15em 0 0; border-radius: 50%; border-width: 5px; font-size: 23px; line-height: 1.05; background: var(--yellow); color: var(--ink); }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .hint.swipe span { display: none; }
+    #knife .hint.swing { margin-bottom: 150px; }
+    #center { bottom: calc(env(safe-area-inset-bottom) + 12px); }
+    #card { max-width: 560px; padding: 14px 24px 18px; }
+    h1 { font-size: 38px; } #text { margin: 4px 0 12px; font-size: 17px; }
+    #card button { display: inline-block; width: auto; min-width: 200px; min-height: 50px; margin: 0; }
+    form { max-width: 340px; margin: 0 auto; } #card form button { min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="sky" id="cards">
+  <div id="card">
+    <h1 id="title"></h1>
+    <p id="text"></p>
+    <form id="form"><input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Code on the computer's screen"><button>Join</button></form>
+    <button id="main"></button>
+    <button id="other"></button>
+  </div>
+</main>
+<div class="sky" id="knife" hidden>
+  <canvas id="trail"></canvas>
+  <div class="hint swipe">Swipe to slice<span>Turn your phone sideways for more room</span></div>
+  <div class="hint swing">Swing to slice<span>Point the top of your phone at the screen</span></div>
+  <button id="pause">Pause</button>
+  <button id="center" class="swing">Center<br>knife</button>
+  <button id="swingInstead" class="swipe">Swing instead</button>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const knife = $('knife'), trail = $('trail');
+
+// ====================================================================
+// What's on the screen follows from these
+// ====================================================================
+const tidy = text => text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+let code = tidy(location.hash);
+let missing = false;                             // nobody has that code
+let way = '';                                    // how this phone is the knife: 'swing', 'finger', or '' while we don't know yet
+let denied = false;                              // the phone doesn't share its movement
+let game = 'ready', ending = '';                 // what the game says it's doing: ready, count (3, 2, 1), play, paused, or over with "<score> <best>"
+const playing = () => game === 'play' || game === 'count';
+
+function card(title, text, main, other, form = false) {      // main and other: [button text, what it does]
+  $('title').textContent = title;
+  $('text').replaceChildren(...text.split('*').map((part, i) => { if (i % 2 === 0) return part; const b = document.createElement('b'); b.textContent = part; return b; }));
+  $('form').hidden = !form;
+  for (const [id, button] of [['main', main], ['other', other]]) { $(id).hidden = !button; if (button) [$(id).textContent, $(id).onclick] = button; }
+}
+function show() {
+  const cutting = playing() && way && call && call.isOpen;
+  if (cutting && knife.hidden) { knife.classList.remove('used'); knife.hidden = false; fitTrail(); }
+  knife.hidden = !cutting; $('cards').hidden = !!cutting; knife.classList.toggle('air', way === 'swing');
+  if (cutting) return;
+  const finger = ['Use my finger instead', () => { useFinger(); }];
+  if (!code) return card('Be the knife', `Open this page on a computer:\n*${address}*\n\nThen scan the code it shows with your camera, or type it here.`, null, ['No computer? Play right here', () => { location.href = 'index.html#here'; }], true);
+  if (missing) return card('No game found', `Nobody is playing with the code *${code}* now. Scan the code on the computer again, or type it here.`, null, null, true);
+  if (denied) return card('Motion is off', 'This browser isn\'t sharing your phone\'s movement. *Safari* and *Chrome* can.\n\nOn an iPhone, close Safari completely, scan the code again, and tap *Allow* when it asks.', ['Use my finger', useFinger], ['Try again', turnOnMotion]);
+  if (!way) return card('Almost ready', 'You\'ll swing your phone like a knife. Your phone asks if this page may use its motion: tap *Allow*.', ['Turn on motion', turnOnMotion], finger);
+  if (!call.isOpen) return call.failures ? card('Still looking…', 'Is the game still open on the computer? Your phone has to be on the *same Wi-Fi*.') : card('Connecting…', 'Finding your game.');
+  if (game === 'paused') return card('Paused', 'Your game is waiting.', ['Carry on', go]);
+  if (game === 'over') { const [score, best] = ending.split(' '); return card('Time\'s up!', `*${score} points.* ${score === best ? 'A new best!' : `The best is ${best}.`}`, ['Play again', go]); }
+  if (way === 'finger') return card('You\'re in!', 'Swipe on this screen to slice. Turn your phone sideways for more room.', ['Start', go], ['Swing my phone instead', turnOnMotion]);
+  card('You\'re in!', 'Hold your phone like a knife, with its top pointing at the screen.', ['Start', go], finger);
+}
+const address = location.host + location.pathname.replace(/(\/)?phone(\.html)?$/, '');
+const go = () => { if (call.isOpen) call.send('go'); };
+$('form').onsubmit = e => {
+  e.preventDefault();
+  if (tidy($('code').value).length < 5) return $('code').focus();
+  location.hash = tidy($('code').value); location.reload();      // a fresh page forgets what was typed: iPhones offer to undo typing when you shake them
+};
+addEventListener('hashchange', () => { if (tidy(location.hash) !== code) location.reload(); });
+$('pause').onclick = () => call.send('pause');
+$('swingInstead').onclick = () => { call.send('pause'); turnOnMotion(); };
+
+const call = code ? new Call(code, {
+  open() { missing = false; show(); },
+  lost() { show(); }, failed() { show(); },
+  missing() { missing = true; show(); },
+  game(state) { [game, ...ending] = state.split(' '); ending = ending.join(' '); show(); },
+}) : null;
+
+// ====================================================================
+// Keep the screen on. Without a touch for ten minutes, it may turn off as usual.
+// ====================================================================
+// Not every phone grants a wake lock. A tiny black video does the same job: phones keep the screen on while a video with
+// sound plays. The sound is silent, but the clip can't be muted or use "loop", so it rewinds itself before the end.
+const clip = document.createElement('video');
+clip.setAttribute('playsinline', '');
+clip.src = 'data:video/mp4;base64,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';
+clip.ontimeupdate = () => { if (clip.currentTime > clip.duration - 2) clip.currentTime = 0; };
+if (navigator.audioSession) navigator.audioSession.type = 'ambient';      // mix with music playing on the phone
+let lastTouch = 0, screenLock = null;            // screenLock: null, 'asked', 'refused' or the lock itself
+function keepAwake(touched) {
+  const want = !document.hidden && Date.now() - lastTouch < 600000;
+  if (navigator.wakeLock && screenLock !== 'refused') {
+    if (want && !screenLock && touched) {        // Safari only grants it in answer to a touch
+      screenLock = 'asked';
+      navigator.wakeLock.request('screen').then(lock => { screenLock = lock; lock.onrelease = () => { screenLock = null; }; }, () => { screenLock = 'refused'; });
+    } else if (!want && screenLock && screenLock.release) screenLock.release();
+  } else if (want && clip.paused) clip.play().catch(() => {});
+  else if (!want && !clip.paused) clip.pause();
+}
+document.addEventListener('touchend', () => { lastTouch = Date.now(); keepAwake(true); }, true);
+setInterval(() => keepAwake(), 30000);
+document.addEventListener('visibilitychange', () => {
+  keepAwake();
+  if (document.hidden && playing() && call) call.send('pause');      // don't let the clock run while the phone is locked
+});
+
+// ====================================================================
+// Swinging the phone
+// ====================================================================
+// The knife follows the top edge of the phone, like the tip of a blade. Phones report how they're turned about 60 times a second.
+const WIDE = 50, HIGH = 28;                      // degrees of turning that take the knife from side to side, and from top to bottom
+const DEG = 180 / Math.PI;
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const limit = (v, most) => Math.min(most, Math.max(-most, v));
+let listening = false;
+let pose = null;                                 // how the phone is held now
+let view = null;                                 // how it was held when the knife was last centered
+let spot = [0, 0], slide = [0, 0];               // the knife, in degrees right of and above the middle; how far that middle has moved
+
+function setWay(now) { way = now; denied = false; if (call) call.setWay(way); show(); }
+function useFinger() { setWay('finger'); }
+async function askMotion() {                     // an iPhone asks you, and only in answer to a tap. Others just share it.
+  if (!isSecureContext || !window.DeviceOrientationEvent) return false;
+  if (DeviceOrientationEvent.requestPermission) {
+    const answer = await DeviceOrientationEvent.requestPermission().catch(() => 'not now');
+    if (answer !== 'granted') return false;
+  }
+  if (!listening) { listening = true; addEventListener('deviceorientation', tilt); }
+  for (let i = 0; i < 30 && !pose; i++) await new Promise(r => setTimeout(r, 50));      // a phone answers in a moment, a computer never does
+  return !!pose;
+}
+async function turnOnMotion() {
+  if (await askMotion()) setWay('swing');
+  else { denied = true; if (way) { way = ''; call.setWay(''); } show(); }
+}
+askMotion().then(on => { if (on && !way) setWay('swing'); });      // if it was allowed before, there's nothing to ask
+
+function tilt(e) {
+  if (e.alpha === null || e.beta === null) return;
+  const [a, b, c] = [e.alpha, e.beta, e.gamma].map(v => v / DEG), [sa, sb, sc] = [a, b, c].map(Math.sin), [ca, cb, cc] = [a, b, c].map(Math.cos);
+  const top = [-sa * cb, ca * cb, sb];                                                       // where the phone's top edge points; the third number is up
+  const side = [ca * cc - sa * sb * sc, sa * cc + ca * sb * sc, -cb * sc];                   // and its right edge
+  const passed = pose ? Math.max(.004, (e.timeStamp - pose.t) / 1000) : 1;
+  const speed = pose ? Math.hypot(...top.map((v, i) => v - pose.top[i])) * DEG / passed : 0;     // degrees a second
+  pose = { top, side, speed, t: e.timeStamp };
+  if (game !== 'play' || !view) center();                                                    // it's let go from the middle when the countdown ends
+  if (game !== 'play' || way !== 'swing') return;
+  if (speed > 60) { lastTouch = Date.now(); knife.classList.add('used'); }
+
+  const right = dot(top, view.right), up = dot(top, view.up), off = Math.hypot(right, up);
+  const degrees = off ? Math.atan2(off, dot(top, view.top)) * DEG / off : 0;
+  const want = [right * degrees * view.wide, up * degrees], half = [WIDE / 2, HIGH / 2];
+  const steady = Math.min(1, .3 + speed / 60);                                               // calms a shaky hand, but follows a swing at once
+  for (const i of [0, 1]) {
+    // Resting outside the game slides it along, so the knife answers as soon as you turn back. Swings may go far past it.
+    const past = want[i] - slide[i] - limit(want[i] - slide[i], half[i]);
+    slide[i] += speed < 60 ? past * (1 - Math.exp(-passed / .8)) : past - limit(past, 60);
+    spot[i] += (want[i] - slide[i] - spot[i]) * steady;
+  }
+  const x = .5 + limit(spot[0] / half[0] / 2, .6), y = .5 - limit(spot[1] / half[1] / 2, .6);
+  call.sendQuick(`k a s ${x.toFixed(4)} ${y.toFixed(4)} ${e.timeStamp.toFixed(0)}`);
+  mark('air', x * innerWidth, y * innerHeight);
+}
+function center() {                              // wherever the phone points now becomes the middle of the game
+  if (!pose) return;
+  const { top, side } = pose, level = Math.hypot(top[0], top[1]), sword = level < .4;        // level: 1 when the phone lies flat, 0 when it points straight up
+  const right = sword ? side : [top[1] / level, -top[0] / level, 0];
+  view = { top, right, up: cross(right, top), wide: sword ? 1 : 1 / Math.max(.65, level) };  // tilted up, turning moves its top less, so it counts for more
+  spot = [0, 0]; slide = [0, 0];
+}
+$('center').onclick = () => { if (pose && pose.speed < 90) center(); };      // in the middle of a swing, it's only your thumb
+
+// ====================================================================
+// Swiping with a finger, and the trail on the phone
+// ====================================================================
+const EDGE = .06;                                // the outer 6% counts as the game's edge, so fingers needn't reach the phone's
+const fingers = new Map();                       // where each finger has been in the last moment, to draw its trail
+const pressed = new Map();                       // fingers that landed on a button: a tap, unless they move
+function swipe(e) {
+  const button = e.target.closest('button');
+  if (!button) e.preventDefault();
+  if (way === 'swing') return;                   // just your grip
+  const kind = e.type === 'touchstart' ? 'd' : e.type === 'touchmove' ? 'm' : 'u', box = knife.getBoundingClientRect();
+  const place = (at, size) => Math.min(1, Math.max(0, (at / size - EDGE) / (1 - 2 * EDGE))).toFixed(4);
+  for (const t of e.changedTouches) {
+    const x = t.clientX - box.left, y = t.clientY - box.top, start = pressed.get(t.identifier);
+    if (button && kind === 'd') { pressed.set(t.identifier, [x, y]); continue; }
+    if (start) {
+      if (kind === 'm' && Math.hypot(x - start[0], y - start[1]) < 14) continue;
+      pressed.delete(t.identifier);
+      if (kind === 'u') continue;
+      e.preventDefault(); call.send(`k d ${t.identifier} ${place(start[0], box.width)} ${place(start[1], box.height)}`);
+    }
+    knife.classList.add('used');
+    if (kind === 'u') { call.send(`k u ${t.identifier}`); continue; }
+    call.send(`k ${kind} ${t.identifier} ${place(x, box.width)} ${place(y, box.height)}`);
+    if (kind === 'd') fingers.delete(t.identifier);
+    mark(t.identifier, x, y);
+  }
+}
+for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) knife.addEventListener(type, swipe, { passive: false });
+
+function mark(id, x, y) {
+  if (!fingers.size) requestAnimationFrame(drawTrails);
+  if (!fingers.has(id)) fingers.set(id, []);
+  fingers.get(id).push({ x, y, t: performance.now() });
+}
+function fitTrail() {
+  const ratio = Math.min(devicePixelRatio || 1, 2);
+  trail.width = innerWidth * ratio; trail.height = innerHeight * ratio;
+  trail.getContext('2d').scale(ratio, ratio);
+}
+addEventListener('resize', fitTrail);
+function drawTrails() {
+  const c = trail.getContext('2d'), now = performance.now();
+  c.clearRect(0, 0, innerWidth, innerHeight);
+  c.lineCap = 'round'; c.strokeStyle = '#fff1d0';
+  for (const [id, points] of fingers) {
+    while (points.length && now - points[0].t > 130) points.shift();
+    if (!points.length) fingers.delete(id);
+    for (let i = 1; i < points.length; i++) {
+      c.lineWidth = 2 + 16 * i / points.length;
+      c.beginPath(); c.moveTo(points[i - 1].x, points[i - 1].y); c.lineTo(points[i].x, points[i].y); c.stroke();
+    }
+    const tip = points[points.length - 1];
+    if (tip && id === 'air') { c.beginPath(); c.arc(tip.x, tip.y, 13, 0, 7); c.fillStyle = '#fff1d0'; c.fill(); }
+  }
+  if (fingers.size) requestAnimationFrame(drawTrails);
+}
+
+show();
+</script>
+</body>
+</html>
