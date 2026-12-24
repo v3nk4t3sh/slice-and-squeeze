@@ -10,10 +10,11 @@ Phone and computer need to be on the same Wi-Fi. No phone at hand? It also plays
 
 ## How it works
 
-Three files, no build step and no server of its own:
+Four files, no build step and no server of its own:
 
 - `index.html`: the game, for the computer. All fruit is drawn in code, and all sounds are generated.
 - `phone.html`: the knife. It turns the phone's movement into a place on the screen.
+- `wall.js`: paints the tiled wall behind both.
 - `link.js`: connects the two, from browser to browser (WebRTC). The free [PeerJS](https://peerjs.com) service only introduces them to each other.
 
 Browsers only share a phone's movement with secure (https) pages, so the site has to be served that way.
